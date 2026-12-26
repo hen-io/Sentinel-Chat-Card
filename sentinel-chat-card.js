@@ -1,5 +1,5 @@
 
-const CARD_VERSION = "0.2.3";
+const CARD_VERSION = "0.2.4";
 const CARD_TAG = "sentinel-chat-card";
 
 const LOCALE_TAG = { en: "en", no: "nb-NO" };
@@ -79,6 +79,7 @@ function formatRelativeTime(iso, locale, lang) {
 
   if (diffDays === 0) return time;
   if (diffDays === 1) return `${strings.yesterday} ${time}`;
+  if (diffDays < 0 || diffDays >= 7) return `${date.toLocaleDateString(locale)} ${time}`;
   const weekday = weekdayFormatter(locale).format(date);
   const capitalizedWeekday = weekday.charAt(0).toUpperCase() + weekday.slice(1);
   return `${capitalizedWeekday} ${time}`;
@@ -164,7 +165,7 @@ class SentinelChatCard extends HTMLElement {
     this._hass = hass;
     this._api.hass = hass;
     if (firstAssignment) {
-      hass.connection.addEventListener("ready", this._onReconnect);
+      if (this.isConnected) hass.connection.addEventListener("ready", this._onReconnect);
       this._init();
     }
   }
@@ -204,6 +205,7 @@ class SentinelChatCard extends HTMLElement {
       this._clockInterval = setInterval(() => this._refreshRelativeTimestamps(), 30000);
     }
     document.addEventListener("visibilitychange", this._onVisibilityChange);
+    this._hass?.connection.addEventListener("ready", this._onReconnect);
     if (this._activeRoomId && this._hass) {
       this._fetchMessages(this._activeRoomId);
       if (!this._unsubscribeRoom) this._subscribeRoom(this._activeRoomId);
@@ -256,6 +258,7 @@ class SentinelChatCard extends HTMLElement {
     this._forceScrollToBottom = true;
     this._render();
     await this._fetchMessages(chatroomId);
+    if (chatroomId !== this._activeRoomId) return;
     await this._subscribeRoom(chatroomId);
     this._maybeMarkRead();
   }
@@ -270,6 +273,7 @@ class SentinelChatCard extends HTMLElement {
         chatroom_id: chatroomId,
         limit: this._messageLimit(),
       });
+      if (chatroomId !== this._activeRoomId) return;
       this._messages = (result.messages || []).slice().reverse();
       this._olderExhausted = this._messages.length < this._messageLimit();
       this._readStates = result.read_states || [];
@@ -278,6 +282,7 @@ class SentinelChatCard extends HTMLElement {
       }
       this._accessDenied = false;
     } catch (err) {
+      if (chatroomId !== this._activeRoomId) return;
       this._messages = [];
       this._readStates = [];
       this._accessDenied = Boolean(err && err.code === "access_denied");
@@ -331,7 +336,7 @@ class SentinelChatCard extends HTMLElement {
 
   async _subscribeRoom(chatroomId) {
     try {
-      this._unsubscribeRoom = await this._api.subscribe(
+      const unsubscribe = await this._api.subscribe(
         "chat/subscribe",
         (msg) => {
           if (msg.message) this._onMessage(msg.message);
@@ -341,6 +346,8 @@ class SentinelChatCard extends HTMLElement {
         },
         { chatroom_id: chatroomId }
       );
+      if (chatroomId !== this._activeRoomId || !this.isConnected || this._unsubscribeRoom) unsubscribe();
+      else this._unsubscribeRoom = unsubscribe;
     } catch (err) {
       console.error(`${CARD_TAG}: failed to subscribe`, err);
     }

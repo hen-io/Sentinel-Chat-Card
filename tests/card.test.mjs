@@ -28,3 +28,14 @@ test("propagates non-fallback errors", async () => {
   await assert.rejects(api.call("chat/list_messages", { chatroom_id: "x" }), { code: "access_denied" });
   assert.deepEqual(api.hass.calls, ["sentinel/chat/list_messages"]);
 });
+
+test("ignores messages from a room that is no longer selected", async () => {
+  const el = new (card.defined.get("sentinel-chat-card"))();
+  el._config = { message_limit: 50 };
+  el._render = () => {};
+  el._activeRoomId = "b";
+  el._messages = [{ id: "b1" }];
+  el._api.hass = fakeHass(() => ({ messages: [{ id: "a1" }] }));
+  await el._fetchMessages("a");
+  assert.equal(el._messages[0].id, "b1");
+});
