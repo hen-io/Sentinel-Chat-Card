@@ -26,7 +26,7 @@ export function loadCard(file) {
       },
     },
     window: {},
-    document: { addEventListener: noop, removeEventListener: noop, createElement: () => ({}) },
+    document: { visibilityState: "visible", addEventListener: noop, removeEventListener: noop, createElement: () => ({}) },
     console,
     CustomEvent: class {},
     Intl,
